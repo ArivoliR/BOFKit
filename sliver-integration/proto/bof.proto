@@ -1,0 +1,154 @@
+/*
+ * bof.proto - Protobuf definitions for enhanced BOF execution in Sliver
+ *
+ * Extends Sliver's RPC interface with advanced BOF capabilities including
+ * pre-execution compatibility analysis and cross-platform execution.
+ */
+
+syntax = "proto3";
+package bof;
+option go_package = "github.com/BishopFox/sliver/protobuf/bof";
+
+import "commonpb/common.proto";
+
+// BOF execution request with enhanced capabilities
+message BOFExecuteReq {
+    commonpb.Request Request = 1;
+
+    // Core execution parameters
+    bytes BOFData = 2;        // Raw COFF object file data
+    string Arguments = 3;     // Serialized arguments for BOF
+    uint32 Timeout = 4;       // Execution timeout in seconds (default: 60)
+
+    // Enhanced options
+    bool PreAnalyze = 5;      // Run compatibility analysis before execution
+    bool ForceExecute = 6;    // Execute even if pre-analysis shows issues
+    string TargetArch = 7;    // Target architecture (auto-detect if empty)
+
+    // Execution mode
+    enum ExecutionMode {
+        STANDARD = 0;         // Normal execution
+        SANDBOXED = 1;        // Enhanced isolation (if supported)
+        DIAGNOSTIC = 2;       // Return analysis only, don't execute
+    }
+    ExecutionMode Mode = 8;
+}
+
+// BOF execution response with detailed results
+message BOFExecuteResp {
+    commonpb.Response Response = 1;
+
+    // Execution results
+    string Output = 2;        // BOF stdout/stderr output
+    uint32 ExitCode = 3;      // BOF exit code (0-255, 255 = error)
+    uint64 ExecutionTime = 4; // Execution time in milliseconds
+
+    // Pre-analysis results (if requested)
+    BOFCompatibility Compatibility = 5;
+
+    // Error details
+    string ErrorMessage = 6;
+    enum ErrorType {
+        NONE = 0;
+        PARSE_FAILED = 1;     // COFF parsing error
+        INCOMPATIBLE = 2;     // BOF not compatible with target
+        EXECUTION_FAILED = 3; // Runtime execution error
+        TIMEOUT = 4;          // Execution timeout
+        PERMISSION_DENIED = 5;// Insufficient privileges
+    }
+    ErrorType Error = 7;
+}
+
+// BOF compatibility analysis results
+message BOFCompatibility {
+    bool IsCompatible = 1;    // Overall compatibility verdict
+    string Architecture = 2; // Detected architecture (x86, x64, etc.)
+
+    // Symbol analysis
+    repeated ExternalSymbol RequiredSymbols = 3;
+    uint32 SupportedSymbols = 4;    // Count of supported symbols
+    uint32 UnsupportedSymbols = 5;  // Count of unsupported symbols
+    uint32 StubbedSymbols = 6;      // Count of symbols that will be stubbed
+
+    // Relocation analysis
+    RelocationInfo Relocations = 7;
+
+    // Risk assessment
+    enum RiskLevel {
+        LOW = 0;     // Fully supported, low risk
+        MEDIUM = 1;  // Some stubs, may have reduced functionality
+        HIGH = 2;    // Many unsupported symbols, likely to fail
+        CRITICAL = 3;// Will definitely fail
+    }
+    RiskLevel Risk = 8;
+
+    repeated string Warnings = 9;  // Compatibility warnings
+    string Summary = 10;           // Human-readable summary
+}
+
+// External symbol information
+message ExternalSymbol {
+    string Name = 1;              // Symbol name (e.g., "BeaconPrintf")
+    enum SymbolType {
+        BEACON_API = 0;           // Beacon API function
+        WIN32_API = 1;            // Windows API (DLL$Function format)
+        UNKNOWN = 2;              // Unrecognized symbol
+    }
+    SymbolType Type = 2;
+
+    enum SupportLevel {
+        NATIVE = 0;               // Fully supported natively
+        STUBBED = 1;              // Available as stub/no-op
+        UNSUPPORTED = 2;          // Not available
+    }
+    SupportLevel Support = 3;
+
+    uint32 ReferenceCount = 4;    // Number of references to this symbol
+}
+
+// Relocation information
+message RelocationInfo {
+    uint32 TotalRelocations = 1;
+    uint32 ADDR64Count = 2;       // IMAGE_REL_AMD64_ADDR64
+    uint32 REL32Count = 3;        // IMAGE_REL_AMD64_REL32
+    uint32 ADDR32NBCount = 4;     // IMAGE_REL_AMD64_ADDR32NB
+    uint32 UnsupportedCount = 5;  // Unsupported relocation types
+}
+
+// BOF analysis request (standalone analysis without execution)
+message BOFAnalyzeReq {
+    commonpb.Request Request = 1;
+    bytes BOFData = 2;            // Raw COFF object file data
+    bool Verbose = 3;             // Include detailed analysis
+}
+
+// BOF analysis response
+message BOFAnalyzeResp {
+    commonpb.Response Response = 1;
+    BOFCompatibility Compatibility = 2;
+
+    // Additional analysis data (if verbose)
+    repeated string SectionInfo = 3;     // Section details
+    repeated string RelocationDetails = 4; // Detailed relocation info
+    string COFFInfo = 5;                  // COFF header information
+}
+
+// BOF loader statistics and capabilities
+message BOFLoaderInfo {
+    string Version = 1;           // Loader version
+    repeated string SupportedArchs = 2;  // Supported architectures
+    repeated string BeaconAPIs = 3;      // Supported Beacon API functions
+    uint32 MaxBOFSize = 4;        // Maximum supported BOF size in bytes
+    bool HasPreAnalysis = 5;      // Supports pre-execution analysis
+    bool HasCrossArch = 6;        // Supports cross-architecture execution
+}
+
+// Get loader information
+message BOFLoaderInfoReq {
+    commonpb.Request Request = 1;
+}
+
+message BOFLoaderInfoResp {
+    commonpb.Response Response = 1;
+    BOFLoaderInfo Info = 2;
+}
