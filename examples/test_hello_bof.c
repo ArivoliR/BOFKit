@@ -1,6 +1,6 @@
 /* Small BOF used to exercise the local loader. */
 
-#include "../bof-launcher/src/beacon/beacon.h"
+#include "../../bof-launcher/src/beacon/beacon.h"
 
 void go(char *args, int arg_len)
 {
